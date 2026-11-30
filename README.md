@@ -101,3 +101,16 @@ docker compose down
 Esse comando remove os containers e as redes do projeto, preservando os volumes com os pedidos. Mantenha também a pasta `.secrets/`, pois ela contém as credenciais do banco. A opção `--volumes` remove os dados persistidos.
 
 Para iniciar novamente, execute o comando do passo 5.
+
+## Implantação na AWS (PM-04)
+
+Este repositório também provisiona, configura e atualiza o KubeShop na AWS, com **Terraform**, **Ansible** e **GitHub Actions**, sem intervenção manual nos servidores.
+
+| Pasta | Conteúdo |
+|---|---|
+| `terraform/` | Provisionamento da infraestrutura (rede, VMs, disco de dados) |
+| `ansible/` | Configuração das VMs (SO, pacotes, Docker, MongoDB, aplicação e backup) |
+| `.github/workflows/` | Pipelines: Deploy KubeShop, Build das imagens e Backup e restauração |
+| `docs/OPERACAO.md` | Manual de operação: pré-requisitos, parâmetros e rotinas |
+
+Para executar, siga o [manual de operação](docs/OPERACAO.md).

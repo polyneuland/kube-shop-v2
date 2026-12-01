@@ -61,7 +61,7 @@
       - /opt/kubeshop/app/mongo_app_password:/run/secrets/mongo_app_password:ro
     state: started
 
-# Frontend: Nginx com o React, na porta 80 da VM
+# Frontend: Nginx com o React, acessível só dentro da VM
 - name: Executar o contêiner do frontend
   community.docker.docker_container:
     name: frontend
@@ -73,14 +73,14 @@
     networks:
       - name: kubeshop
     ports:
-      - "80:8080"
+      - "127.0.0.1:8080:8080"
     state: started
 
 # Testa a loja de ponta a ponta: frontend -> API -> MongoDB.
 # Tenta por até 2 minutos, enquanto os contêineres iniciam
 - name: Verificar se a loja está funcionando
   uri:
-    url: http://localhost/api/health/ready
+    url: http://127.0.0.1:8080/api/health/ready
     status_code: 200
   register: health
   until: health.status == 200

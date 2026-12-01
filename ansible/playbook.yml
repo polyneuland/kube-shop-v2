@@ -21,10 +21,11 @@
     - mongodb
     - backup
 
-# Play 3: API e frontend, somente na VM app (depois do banco)
+# Play 3: API, frontend e HTTPS, somente na VM app
 - name: Configurar a aplicação
   hosts: app
   become: true
   gather_facts: false
   roles:
     - app
+    - https

@@ -1,0 +1,6 @@
+# Recarrega o Nginx para ler a configuração nova, sem derrubar as
+# conexões em andamento. Só roda quando alguma tarefa avisa (notify)
+- name: Recarregar o Nginx
+  service:
+    name: nginx
+    state: reloaded

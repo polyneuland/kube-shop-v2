@@ -1,0 +1,2 @@
+# true = usa o ambiente de testes do Let's Encrypt
+letsencrypt_staging: false

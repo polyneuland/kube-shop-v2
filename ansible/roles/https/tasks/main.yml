@@ -1,0 +1,111 @@
+# Nome da loja no sslip.io: o IP com os pontos trocados por hífens
+- name: Calcular o nome da loja
+  set_fact:
+    shop_domain: "{{ ansible_host | replace('.', '-') }}.sslip.io"
+
+# Instalação do Nginx e do Certbot
+- name: Instalar o Nginx e Certbot
+  apt:
+    name:
+      - nginx
+      - certbot
+    state: present
+
+# Remove o site de boas-vindas do Nginx, que disputaria a porta 80
+# com a configuração da loja
+- name: Remover o site padrao do Nginx
+  file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+
+# Desafio do Let´s Encrypt
+- name: Criar a pasta do desafio do Lets Encrypt
+  file:
+    path: /var/www/certbot
+    state: directory
+    mode: "0755"
+
+# Conferir se o certificado existe
+- name: Conferir se o certificado ja existe
+  stat:
+    path: "/etc/letsencrypt/live/{{ shop_domain }}/fullchain.pem"
+  register: certificado
+
+# Grava a configuração do Nginx a partir do template. Na primeira
+# execução, o certificado ainda não existe: só a porta 80 é ligada
+- name: Configurar o Nginx
+  template:
+    src: kubeshop.conf.j2
+    dest: /etc/nginx/conf.d/kubeshop.conf
+    mode: "0644"
+  vars:
+    https_enabled: "{{ certificado.stat.exists }}"
+  notify: Recarregar o Nginx
+
+- name: Garantir que o Nginx esteja em execução
+  service:
+    name: nginx
+    state: started
+    enabled: true
+
+# Aplica agora a recarga pendente, para o Nginx já entregar o
+# desafio do Let's Encrypt antes de o Certbot pedir o certificado
+- name: Aplicar a configuração do Nginx
+  meta: flush_handlers
+
+# Pede o certificado ao Let's Encrypt pelo desafio HTTP. O "creates"
+# faz a tarefa ser pulada se o certificado já existir (idempotência)
+- name: Emitir o certificado HTTPS (Let's Encrypt)
+  command: >
+    certbot certonly --webroot -w /var/www/certbot
+    -d {{ shop_domain }}
+    --non-interactive --agree-tos --register-unsafely-without-email
+    {{ '--staging' if letsencrypt_staging | bool else '' }}
+  args:
+    creates: "/etc/letsencrypt/live/{{ shop_domain }}/fullchain.pem"
+
+- name: Conferir o certificado depois da emissão
+  stat:
+    path: "/etc/letsencrypt/live/{{ shop_domain }}/fullchain.pem"
+  register: certificado_final
+
+# Com o certificado emitido, liga a porta 443 e o redirecionamento
+- name: Configurar o Nginx com HTTPS
+  template:
+    src: kubeshop.conf.j2
+    dest: /etc/nginx/conf.d/kubeshop.conf
+    mode: "0644"
+  vars:
+    https_enabled: "{{ certificado_final.stat.exists }}"
+  notify: Recarregar o Nginx
+
+# A renovação automática (a cada 90 dias) já vem com o pacote do
+# Certbot. Este script recarrega o Nginx após cada renovação
+- name: Recarregar o Nginx após a renovação do certificado
+  copy:
+    dest: /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      systemctl reload nginx
+
+- name: Aplicar a configuração com HTTPS
+  meta: flush_handlers
+
+# Testa a loja pela internet, com HTTPS e o certificado válido
+# e roda na máquina da pipeline
+- name: Verificar a loja com HTTPS
+  uri:
+    url: "https://{{ shop_domain }}/api/health/ready"
+    status_code: 200
+    validate_certs: "{{ not (letsencrypt_staging | bool) }}"
+  delegate_to: localhost
+  become: false
+  register: https_health
+  until: https_health.status == 200
+  retries: 10
+  delay: 6
+
+- name: Mostrar o endereço da loja
+  debug:
+    msg: "Loja disponível em https://{{ shop_domain }}"
